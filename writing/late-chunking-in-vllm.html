@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Late chunking in vLLM | Linze Shi</title>
+<meta name="description" content="One pass over the document, many chunk vectors, and two places where the arithmetic goes wrong.">
+<meta property="og:title" content="Late chunking in vLLM | Linze Shi">
+<meta property="og:description" content="One pass over the document, many chunk vectors, and two places where the arithmetic goes wrong.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>Late chunking in vLLM</h1>
+<p class="byline">October 2026 · vLLM, embeddings · rewritten December 2026</p>
+<!--body-->
+<p>Retrieval systems usually cut a document into chunks and embed each one separately. If a paragraph says “its maintenance team” and the company was named two paragraphs up, the embedding of that chunk has no idea whose team it is.</p>
+<p><a href="https://arxiv.org/abs/2409.04701">Late chunking</a> (Günther et al., 2024) swaps the order. Run the whole document through the encoder once, so every token has seen the full text, and average the token states inside each chunk afterwards.</p>
+<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 560" role="img"><title>Split then encode gives each chunk its own pass; encode then split runs the whole document once and pools token states per chunk</title>
+<text class="t b" x="24" y="24">Split, then encode</text>
+<text class="t m" x="572" y="24" text-anchor="end">attention stays inside a chunk</text>
+<rect class="f0" x="140" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="162" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="184" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="206" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="228" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="250" y="62" width="20" height="18" rx="2"/>
+<path class="sm" d="M150,58 Q205,36 260,58" style="stroke-width:1"/>
+<path class="sm" d="M172,58 Q194,46 216,58" style="stroke-width:1"/>
+<path class="sm" d="M194,58 Q227,42 260,58" style="stroke-width:1"/>
+<path class="sm" d="M216,58 Q227,50 238,58" style="stroke-width:1"/>
+<line class="sm" x1="205" y1="85" x2="205" y2="99"/>
+<path class="sm" d="M201.9,93.9 L205,99 L208.1,93.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="140" y="104" width="130" height="26" rx="3"/>
+<text class="t" x="205" y="122" text-anchor="middle">encoder</text>
+<line class="sm" x1="205" y1="135" x2="205" y2="149"/>
+<path class="sm" d="M201.9,143.9 L205,149 L208.1,143.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f0 sm" x="178" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="189" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="200" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="211" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="222" y="154" width="10" height="14" rx="1"/>
+<rect class="f0" x="291" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="313" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="335" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="357" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="379" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="401" y="62" width="20" height="18" rx="2"/>
+<path class="sm" d="M301,58 Q356,36 411,58" style="stroke-width:1"/>
+<path class="sm" d="M323,58 Q345,46 367,58" style="stroke-width:1"/>
+<path class="sm" d="M345,58 Q378,42 411,58" style="stroke-width:1"/>
+<path class="sm" d="M367,58 Q378,50 389,58" style="stroke-width:1"/>
+<line class="sm" x1="356" y1="85" x2="356" y2="99"/>
+<path class="sm" d="M352.9,93.9 L356,99 L359.1,93.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="291" y="104" width="130" height="26" rx="3"/>
+<text class="t" x="356" y="122" text-anchor="middle">encoder</text>
+<line class="sm" x1="356" y1="135" x2="356" y2="149"/>
+<path class="sm" d="M352.9,143.9 L356,149 L359.1,143.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f0 sm" x="329" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="340" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="351" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="362" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="373" y="154" width="10" height="14" rx="1"/>
+<rect class="f0" x="442" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="464" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="486" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="508" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="530" y="62" width="20" height="18" rx="2"/>
+<rect class="f0" x="552" y="62" width="20" height="18" rx="2"/>
+<path class="sm" d="M452,58 Q507,36 562,58" style="stroke-width:1"/>
+<path class="sm" d="M474,58 Q496,46 518,58" style="stroke-width:1"/>
+<path class="sm" d="M496,58 Q529,42 562,58" style="stroke-width:1"/>
+<path class="sm" d="M518,58 Q529,50 540,58" style="stroke-width:1"/>
+<line class="sm" x1="507" y1="85" x2="507" y2="99"/>
+<path class="sm" d="M503.9,93.9 L507,99 L510.1,93.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="442" y="104" width="130" height="26" rx="3"/>
+<text class="t" x="507" y="122" text-anchor="middle">encoder</text>
+<line class="sm" x1="507" y1="135" x2="507" y2="149"/>
+<path class="sm" d="M503.9,143.9 L507,149 L510.1,143.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f0 sm" x="480" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="491" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="502" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="513" y="154" width="10" height="14" rx="1"/>
+<rect class="f0 sm" x="524" y="154" width="10" height="14" rx="1"/>
+<text class="t m" x="124" y="76" text-anchor="end">three chunks</text>
+<text class="t m" x="124" y="122" text-anchor="end">three passes</text>
+<text class="t m" x="124" y="166" text-anchor="end">one vector each</text>
+<line class="s0" x1="24" y1="196" x2="576" y2="196"/>
+<text class="t b" x="24" y="226">Encode, then split</text>
+<text class="t m" x="572" y="226" text-anchor="end">attention spans the whole document</text>
+<rect class="f0" x="140" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="164" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="188" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="212" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="236" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="260" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="284" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="308" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="332" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="356" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="380" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="404" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="428" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="452" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="476" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="500" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="524" y="282" width="22" height="18" rx="2"/>
+<rect class="f0" x="548" y="282" width="22" height="18" rx="2"/>
+<path class="s1" d="M151,278 Q355,222 559,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M175,278 Q259,247.6 343,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M247,278 Q355,241.2 463,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M367,278 Q451,247.6 535,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M199,278 Q235,260.4 271,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M295,278 Q307,266.8 319,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M415,278 Q427,266.8 439,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M463,278 Q511,257.2 559,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M151,278 Q187,260.4 223,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M343,278 Q367,263.6 391,278" style="stroke-width:1" opacity="0.75"/>
+<path class="s1" d="M487,278 Q499,266.8 511,278" style="stroke-width:1" opacity="0.75"/>
+<text class="t m" x="124" y="296" text-anchor="end">whole document</text>
+<line class="sm" x1="355" y1="305" x2="355" y2="319"/>
+<path class="sm" d="M351.9,313.9 L355,319 L358.1,313.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="140" y="324" width="430" height="26" rx="3"/>
+<text class="t" x="355" y="342" text-anchor="middle">encoder</text>
+<text class="t m" x="124" y="342" text-anchor="end">one pass</text>
+<line class="sm" x1="355" y1="355" x2="355" y2="369"/>
+<path class="sm" d="M351.9,363.9 L355,369 L358.1,363.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f1l" x="140" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="164" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="188" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="212" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="236" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="260" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="284" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="308" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="332" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="356" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="380" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="404" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="428" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="452" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="476" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="500" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="524" y="374" width="22" height="18" rx="2"/>
+<rect class="f1l" x="548" y="374" width="22" height="18" rx="2"/>
+<text class="t m" x="124" y="388" text-anchor="end">token states</text>
+<path class="sm" d="M141,396 L141,401 L281,401 L281,396" style="stroke-width:1"/>
+<line class="sm" x1="211" y1="401" x2="211" y2="419"/>
+<path class="sm" d="M207.9,413.9 L211,419 L214.1,413.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="146" y="424" width="130" height="26" rx="3"/>
+<text class="t" x="211" y="442" text-anchor="middle">mean</text>
+<line class="sm" x1="211" y1="455" x2="211" y2="469"/>
+<path class="sm" d="M207.9,463.9 L211,469 L214.1,463.9" stroke-linejoin="round" stroke-linecap="round"/>
+<line class="sm" x1="211" y1="505" x2="211" y2="519"/>
+<path class="sm" d="M207.9,513.9 L211,519 L214.1,513.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f1" x="184" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="195" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="206" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="217" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="228" y="524" width="10" height="14" rx="1"/>
+<path class="sm" d="M285,396 L285,401 L425,401 L425,396" style="stroke-width:1"/>
+<line class="sm" x1="355" y1="401" x2="355" y2="419"/>
+<path class="sm" d="M351.9,413.9 L355,419 L358.1,413.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="290" y="424" width="130" height="26" rx="3"/>
+<text class="t" x="355" y="442" text-anchor="middle">mean</text>
+<line class="sm" x1="355" y1="455" x2="355" y2="469"/>
+<path class="sm" d="M351.9,463.9 L355,469 L358.1,463.9" stroke-linejoin="round" stroke-linecap="round"/>
+<line class="sm" x1="355" y1="505" x2="355" y2="519"/>
+<path class="sm" d="M351.9,513.9 L355,519 L358.1,513.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f1" x="328" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="339" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="350" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="361" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="372" y="524" width="10" height="14" rx="1"/>
+<path class="sm" d="M429,396 L429,401 L569,401 L569,396" style="stroke-width:1"/>
+<line class="sm" x1="499" y1="401" x2="499" y2="419"/>
+<path class="sm" d="M495.9,413.9 L499,419 L502.1,413.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="s0 f0" x="434" y="424" width="130" height="26" rx="3"/>
+<text class="t" x="499" y="442" text-anchor="middle">mean</text>
+<line class="sm" x1="499" y1="455" x2="499" y2="469"/>
+<path class="sm" d="M495.9,463.9 L499,469 L502.1,463.9" stroke-linejoin="round" stroke-linecap="round"/>
+<line class="sm" x1="499" y1="505" x2="499" y2="519"/>
+<path class="sm" d="M495.9,513.9 L499,519 L502.1,513.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f1" x="472" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="483" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="494" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="505" y="524" width="10" height="14" rx="1"/>
+<rect class="f1" x="516" y="524" width="10" height="14" rx="1"/>
+<text class="t m" x="124" y="442" text-anchor="end">within each chunk</text>
+<rect class="s0 f0" x="140" y="474" width="430" height="26" rx="3"/>
+<text class="t" x="355" y="492" text-anchor="middle">the model's own head</text>
+<text class="t m" x="124" y="536" text-anchor="end">three vectors</text>
+</svg><figcaption>Same document and same three chunks. In the lower row the encoder sees all of it before anything is cut.</figcaption></figure>
+<p>The idea is theirs and fits in a sentence. My part was putting it into vLLM, which took one <a href="https://github.com/vllm-project/vllm/issues/58774">RFC</a> and two pull requests.</p>
+<h2>Can’t you do this yourself?</h2>
+<p>Almost. vLLM can already return an embedding for every token, so you could average those on the client. If that gave the right answer there’d be no need for a feature.</p>
+<p>The catch is the head. After pooling, an embedding model usually applies something to the pooled vector: maybe a projection, maybe a cut to fewer dimensions, nearly always L2 normalization. The per-token embeddings have been through that head already. So averaging them gives you</p>
+<pre><code>mean(head(h[start:end]))     <span class="cm"># what the client can compute</span>
+head(mean(h[start:end]))     <span class="cm"># what the model was trained to produce</span></code></pre>
+<p>A linear projection can swap places with a mean. Normalization can’t. In the correct version, a token with a large state pulls the mean toward itself. Normalize first and every token gets one equal vote.</p>
+<p>How different the results are depends on how uneven the token norms are. I made up some data to get a feel for it: 32 tokens in 256 dimensions, sharing a common direction plus noise, with log-normal norms.</p>
+<table><tr><th>Spread of norms (σ of log)</th><th>Mean cosine between the two</th><th>Worst of 60</th></tr><tr><td>0</td><td>1.0000</td><td>1.0000</td></tr><tr><td>0.2</td><td>0.9987</td><td>0.9972</td></tr><tr><td>0.4</td><td>0.9953</td><td>0.9882</td></tr><tr><td>0.8</td><td>0.9772</td><td>0.8974</td></tr></table>
+<p>At σ = 0.2 nobody would notice. At 0.8 the worst chunk is at 0.90, which can easily reorder search results. I haven’t measured what real models look like on this axis, so take it as the reason to do it in the right order and not as an estimate of the damage.</p>
+<h2>Adding up a chunk</h2>
+<p>The other trap is precision. Hidden states come out in BF16, which has 8 significant bits. Add 1.0 to a running sum of 256 and the result should be 257. BF16 can’t write 257: between 256 and 512 it counts in steps of 2. Past that point small addends start to vanish.</p>
+<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 316" role="img"><title>Error of a mean of n values in BF16 and FP32, and cosine between mean-then-normalize and normalize-then-mean, simulated</title>
+<text class="t b" x="16" y="24">Error of a mean of n values</text>
+<line class="s0" x1="60" y1="212" x2="276" y2="212"/>
+<text class="t m" x="52" y="216.5" text-anchor="end">0.001</text>
+<line class="s0" x1="60" y1="162.7" x2="276" y2="162.7"/>
+<text class="t m" x="52" y="167.2" text-anchor="end">0.01</text>
+<line class="s0" x1="60" y1="113.3" x2="276" y2="113.3"/>
+<text class="t m" x="52" y="117.8" text-anchor="end">0.1</text>
+<line class="s0" x1="60" y1="64" x2="276" y2="64"/>
+<text class="t m" x="52" y="68.5" text-anchor="end">1</text>
+<line class="sm" x1="60" y1="248" x2="276" y2="248"/>
+<line class="sm" x1="70" y1="248" x2="70" y2="253"/>
+<text class="t m" x="70" y="269" text-anchor="middle">8</text>
+<line class="sm" x1="126" y1="248" x2="126" y2="253"/>
+<text class="t m" x="126" y="269" text-anchor="middle">32</text>
+<line class="sm" x1="182" y1="248" x2="182" y2="253"/>
+<text class="t m" x="182" y="269" text-anchor="middle">128</text>
+<line class="sm" x1="238" y1="248" x2="238" y2="253"/>
+<text class="t m" x="238" y="269" text-anchor="middle">512</text>
+<text class="t m" x="168" y="292" text-anchor="middle">n, values averaged</text>
+<text class="t m" x="16" y="48">mean absolute error</text>
+<line class="sm" x1="98" y1="248" x2="98" y2="251" style="stroke-width:1"/>
+<line class="sm" x1="154" y1="248" x2="154" y2="251" style="stroke-width:1"/>
+<line class="sm" x1="210" y1="248" x2="210" y2="251" style="stroke-width:1"/>
+<line class="sm" x1="266" y1="248" x2="266" y2="251" style="stroke-width:1"/>
+<line class="sm" x1="55" y1="224" x2="65" y2="220" style="stroke-width:1"/>
+<line class="sm" x1="55" y1="229" x2="65" y2="225" style="stroke-width:1"/>
+<path class="s2" d="M70,194.4 L98,189.5 L126,185.8 L154,179.6 L182,171.9 L210,161.1 L238,139.7 L266,101.4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="s2 fbg" cx="70" cy="194.4" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="98" cy="189.5" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="126" cy="185.8" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="154" cy="179.6" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="182" cy="171.9" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="210" cy="161.1" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="238" cy="139.7" r="3" style="stroke-width:1.6"/>
+<circle class="s2 fbg" cx="266" cy="101.4" r="3" style="stroke-width:1.6"/>
+<text class="t b f2" x="254" y="102.4" text-anchor="end">BF16 running sum</text>
+<path class="s1" d="M70,236 L98,236 L126,236 L154,236 L182,236 L210,236 L238,236 L266,236" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="s1 fbg" cx="70" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="98" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="126" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="154" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="182" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="210" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="238" cy="236" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="266" cy="236" r="3" style="stroke-width:1.6"/>
+<text class="t b f1" x="68" y="224">FP32: below 3e-8</text>
+<text class="t b" x="324" y="24">Order of mean and normalize</text>
+<line class="s0" x1="368" y1="217.3" x2="560" y2="217.3"/>
+<text class="t m" x="360" y="221.8" text-anchor="end">0.90</text>
+<line class="s0" x1="368" y1="140.7" x2="560" y2="140.7"/>
+<text class="t m" x="360" y="145.2" text-anchor="end">0.95</text>
+<line class="s0" x1="368" y1="64" x2="560" y2="64"/>
+<text class="t m" x="360" y="68.5" text-anchor="end">1.00</text>
+<line class="sm" x1="368" y1="248" x2="560" y2="248"/>
+<line class="sm" x1="368" y1="248" x2="368" y2="253"/>
+<text class="t m" x="368" y="269" text-anchor="middle">0</text>
+<line class="sm" x1="406.4" y1="248" x2="406.4" y2="253"/>
+<text class="t m" x="406.4" y="269" text-anchor="middle">0.2</text>
+<line class="sm" x1="444.8" y1="248" x2="444.8" y2="253"/>
+<text class="t m" x="444.8" y="269" text-anchor="middle">0.4</text>
+<line class="sm" x1="483.2" y1="248" x2="483.2" y2="253"/>
+<text class="t m" x="483.2" y="269" text-anchor="middle">0.6</text>
+<line class="sm" x1="521.6" y1="248" x2="521.6" y2="253"/>
+<text class="t m" x="521.6" y="269" text-anchor="middle">0.8</text>
+<line class="sm" x1="560" y1="248" x2="560" y2="253"/>
+<text class="t m" x="560" y="269" text-anchor="middle">1.0</text>
+<text class="t m" x="464" y="292" text-anchor="middle">spread of token norms (σ of log-norm)</text>
+<text class="t m" x="324" y="48">cosine between the two results</text>
+<text class="t m" x="378" y="234">simulated</text>
+<text class="t m" x="70" y="84">simulated</text>
+<path class="sm" d="M368,64 L387.2,64.8 L406.4,68.3 L444.8,82.1 L483.2,116.3 L521.6,221.4 L560,204.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="sm fbg" cx="368" cy="64" r="3" style="stroke-width:1.6"/>
+<circle class="sm fbg" cx="387.2" cy="64.8" r="3" style="stroke-width:1.6"/>
+<circle class="sm fbg" cx="406.4" cy="68.3" r="3" style="stroke-width:1.6"/>
+<circle class="sm fbg" cx="444.8" cy="82.1" r="3" style="stroke-width:1.6"/>
+<circle class="sm fbg" cx="483.2" cy="116.3" r="3" style="stroke-width:1.6"/>
+<circle class="sm fbg" cx="521.6" cy="221.4" r="3" style="stroke-width:1.6"/>
+<circle class="sm fbg" cx="560" cy="204.6" r="3" style="stroke-width:1.6"/>
+<path class="s1" d="M368,64 L387.2,64.5 L406.4,65.9 L444.8,71.3 L483.2,83.6 L521.6,98.9 L560,116.3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="s1 fbg" cx="368" cy="64" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="387.2" cy="64.5" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="406.4" cy="65.9" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="444.8" cy="71.3" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="483.2" cy="83.6" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="521.6" cy="98.9" r="3" style="stroke-width:1.6"/>
+<circle class="s1 fbg" cx="560" cy="116.3" r="3" style="stroke-width:1.6"/>
+<text class="t b f1" x="564" y="140.3" text-anchor="end">mean</text>
+<text class="t" x="496.2" y="184" text-anchor="end">minimum</text>
+</svg><figcaption>Synthetic data. Left: error in the mean of a chunk when the running sum is kept in BF16. Right: cosine between the two orders from the previous section.</figcaption></figure>
+<p>With a running sum in BF16 the error in the mean was about 0.005 for 64 values with unit noise and 0.17 for 1,024. In FP32 it never got above 0.00000003. (GPUs don’t add strictly left to right, so a real BF16 reduction would do better than my loop. I didn’t want to depend on how much better.) So chunk sums accumulate in FP32, and only the finished mean goes back to the head.</p>
+<h2>Moving less data</h2>
+<p>Pooling on the worker also avoids shipping every token to the frontend. For 8,192 tokens at 1,024 dimensions in FP32, that’s 32 MB per document. Sixty-four chunk vectors are 256 KB.</p>
+<p>From the outside it’s one extra parameter:</p>
+<pre><code>output = llm.encode(
+    "search_document: Berlin <span class="kw">is</span> <span class="kw">in</span> Germany. It has many museums.",
+    pooling_task="token_embed",
+    pooling_params=PoolingParams(
+        late_chunking_params=LateChunkingParams(chunk_size=8)
+    ),
+)[0]
+vectors = output.outputs.data          <span class="cm"># [num_chunks, dim]</span>
+ranges = output.late_chunking.chunks   <span class="cm"># token range and source text range</span></code></pre>
+<h2>What review was about</h2>
+<p>Hardly any of it was about the math.</p>
+<p><em>Which text does a chunk cover?</em> You want to show the user the passage that matched, so each chunk comes back with its character range. Token ids and offsets have to come from the same tokenizer call. Tokenize twice and sooner or later the edges are off by one.</p>
+<p><em>Do special tokens count?</em> Yes. They sit in the chunk like any other token, BOS included. There’s an existing filter that strips them from per-token output, and it has to leave chunk output alone.</p>
+<p><em>What if the last chunk is short?</em> Average over what’s there. Don’t pad.</p>
+<p><em>What do you refuse?</em> Truncation, padding, text normalization, anything else that would change the input without telling you, because the returned ranges would then point into a text you never sent. One ranking model has a custom pooler that returns something shaped like an embedding which isn’t one. It gets rejected before tokenization.</p>
+<p><em>Where does it go in the API?</em> The <a href="https://github.com/vllm-project/vllm/pull/60164">offline version</a> uses <code>encode</code>. For the <a href="https://github.com/vllm-project/vllm/pull/61772">online one</a> there were two competing designs for <code>/v1/embeddings</code>, and the maintainers asked for a comparison. It sounds like naming, but the endpoint decides which defaults you get if you don’t ask for anything.</p>
+<p>One reviewer said there were too many tests, which was fair. I merged the duplicates and kept the ones that run on both model runners, because those take different paths through the code.</p>
+<h2>Limits</h2>
+<p>The premise is that every token has read the whole document. That holds for bidirectional encoders. In a causal model a token has only seen what came before it, so the second paragraph knows about the first but not the reverse. It may still beat cutting first, but I only tested encoders: E5, Nomic and BGE-M3.</p>
+<p>Chunk requests also don’t read the prefix cache. It’s the same reason as with <a href="teacher-scoring-prefix-cache.html">scoring requests</a>: the cache has keys and values, and pooling needs hidden states.</p>
+<p>There’s no speed claim here. On STS12 with Nomic the scores match the reference, which is what I was after.</p>
+<p>One leftover: while testing Nomic at 4,096 tokens I got token vectors with a cosine of 0.90 against the reference where I expected 1.0. It had nothing to do with chunking. The checkpoint asks for a scaled rotary embedding and vLLM was using the plain one. That became <a href="https://github.com/vllm-project/vllm/issues/60165">its own bug report</a>.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="what-batching-does-to-agents.html">What batching does to agents</a><a href="hunting-host-syncs.html">Hunting host syncs in a diffusion loop</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Where an agent&#x27;s time goes | Linze Shi</title>
+<meta name="description" content="Prefill and decode on the back of an envelope, and the quadratic cost of sending context again.">
+<meta property="og:title" content="Where an agent&#x27;s time goes | Linze Shi">
+<meta property="og:description" content="Prefill and decode on the back of an envelope, and the quadratic cost of sending context again.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>Where an agent’s time goes</h1>
+<p class="byline">2025–26 · agents, inference · rewritten December 2026</p>
+<!--body-->
+<p>At Meta I built an agent that writes data-quality checks. Once it worked, the next question was what it cost. Each run made several model calls, and the obvious ideas were a smaller model or a shorter prompt. I wanted to know where the time went before picking one.</p>
+<p>The real numbers are internal, so the ones below are round figures for a generic 8B model on an A100-class GPU. The reasoning is the same.</p>
+<h2>Not all of it is the model</h2>
+<p>An agent run is a loop: read some data, call the model, run a tool, look at the result, call the model again. The first split is between model time and everything else. Time spent reading data or running a check is not something inference work can touch, and in an agent that’s easy to forget, because the logs are full of model calls.</p>
+<h2>Input tokens are cheap, one at a time</h2>
+<p>Generating is limited by memory bandwidth. For every token the GPU reads all the weights once. An 8B model in BF16 is about 16 GB, so at 2 TB/s that’s 8 ms per token.</p>
+<p>Reading the prompt is limited by arithmetic. It takes about two operations per parameter per token, so 16 billion for this model. At a realistic 150 TFLOP/s that comes to 0.1 ms per token.</p>
+<p>So one output token costs as much as roughly 80 input tokens, as long as you’re alone on the GPU. Looking at those two numbers I’d have said the prompt doesn’t matter.</p>
+<h2>Except that agents send everything again</h2>
+<p>Every turn repeats the instructions, the schema, and the result of every earlier step. With a base context of B tokens and h new tokens of history per step, T turns add up to</p>
+<pre><code>T*B + h*T*(T-1)/2</code></pre>
+<p>For B = 3,000, h = 500 and ten turns that’s 52,500 input tokens. Only 7,500 of them are new.</p>
+<figure><svg viewBox="0 0 600 300" role="img" xmlns="http://www.w3.org/2000/svg"><title>Input tokens per turn grow from 3,000 to 7,500 over ten turns, 52,500 in total, of which 7,500 are new.</title><rect x="64" y="9" width="12" height="12" rx="2.5" class="f1"/><text x="83" y="20" class="t">New each turn: 7,500 in total</text><rect x="300" y="9" width="12" height="12" rx="2.5" class="f2l"/><text x="319" y="20" class="t">Sent again</text><text x="584" y="20" class="t b" text-anchor="end">All turns: 52,500</text><text x="16" y="50" class="t m">Input tokens</text><line x1="64" y1="250" x2="584" y2="250" class="sm"/><text x="56" y="254.5" class="t m" text-anchor="end">0</text><line x1="64" y1="190" x2="584" y2="190" class="s0"/><text x="56" y="194.5" class="t m" text-anchor="end">3,000</text><line x1="64" y1="130" x2="584" y2="130" class="s0"/><text x="56" y="134.5" class="t m" text-anchor="end">6,000</text><line x1="64" y1="70" x2="584" y2="70" class="s0"/><text x="56" y="74.5" class="t m" text-anchor="end">9,000</text><rect x="78" y="190" width="34" height="60" rx="2" class="f1"/><text x="95" y="268" class="t m" text-anchor="middle">1</text><text x="95" y="182" class="t" text-anchor="middle">3,000</text><rect x="130" y="191.5" width="34" height="58.5" rx="2" class="f2l"/><rect x="130" y="180" width="34" height="10" rx="2" class="f1"/><text x="147" y="268" class="t m" text-anchor="middle">2</text><rect x="182" y="181.5" width="34" height="68.5" rx="2" class="f2l"/><rect x="182" y="170" width="34" height="10" rx="2" class="f1"/><text x="199" y="268" class="t m" text-anchor="middle">3</text><rect x="234" y="171.5" width="34" height="78.5" rx="2" class="f2l"/><rect x="234" y="160" width="34" height="10" rx="2" class="f1"/><text x="251" y="268" class="t m" text-anchor="middle">4</text><rect x="286" y="161.5" width="34" height="88.5" rx="2" class="f2l"/><rect x="286" y="150" width="34" height="10" rx="2" class="f1"/><text x="303" y="268" class="t m" text-anchor="middle">5</text><rect x="338" y="151.5" width="34" height="98.5" rx="2" class="f2l"/><rect x="338" y="140" width="34" height="10" rx="2" class="f1"/><text x="355" y="268" class="t m" text-anchor="middle">6</text><rect x="390" y="141.5" width="34" height="108.5" rx="2" class="f2l"/><rect x="390" y="130" width="34" height="10" rx="2" class="f1"/><text x="407" y="268" class="t m" text-anchor="middle">7</text><rect x="442" y="131.5" width="34" height="118.5" rx="2" class="f2l"/><rect x="442" y="120" width="34" height="10" rx="2" class="f1"/><text x="459" y="268" class="t m" text-anchor="middle">8</text><rect x="494" y="121.5" width="34" height="128.5" rx="2" class="f2l"/><rect x="494" y="110" width="34" height="10" rx="2" class="f1"/><text x="511" y="268" class="t m" text-anchor="middle">9</text><rect x="546" y="111.5" width="34" height="138.5" rx="2" class="f2l"/><rect x="546" y="100" width="34" height="10" rx="2" class="f1"/><text x="563" y="268" class="t m" text-anchor="middle">10</text><text x="563" y="92" class="t" text-anchor="middle">7,500</text><line x1="64" y1="250" x2="584" y2="250" class="sm"/><text x="324" y="288" class="t m" text-anchor="middle">turn</text></svg><figcaption>Input tokens per turn over a ten-turn run. The part the model hasn’t seen before is the thin slice on top.</figcaption></figure>
+<p>That’s about 5 seconds of prefill, against 16 seconds to generate ten answers of 200 tokens. Decode still wins, when the run has the GPU to itself.</p>
+<h2>Then you batch</h2>
+<p>It never does, though. When b runs decode together, the GPU reads the weights once per step for all of them, so the bandwidth cost per token drops to 8/b ms. Prefill gets no such discount, because it was limited by arithmetic to begin with.</p>
+<pre><code>              prefill    decode
+b = 1          5.3 s      16 s
+b = 3          5.3 s       5 s
+b = 16         5.3 s       1 s</code></pre>
+<p>Per run, repeated context overtakes generation at around three concurrent runs. At sixteen it’s most of the bill. (Eventually decode becomes limited by arithmetic too, at around 80 with these figures, so don’t extend the table much further.)</p>
+<p>With a working prefix cache only the 7,500 new tokens get computed, and the 5.3 seconds turn into 0.75. So I’d look at the cache before looking at smaller models, and at its hit rate in particular. A cache can be switched on and still miss most of the time, and average latency won’t tell you.</p>
+<p>Batching several runs together also fills the gaps. While one waits for a tool, another can use the GPU.</p>
+<h2>What counted as better</h2>
+<p>I kept a change if the whole task got faster, not just a call, and if it didn’t need more hardware to do it. It also had to leave the agent’s behavior alone: same rules coming out, by about the same route. The last one is the hardest to check. It’s also where my interest in <a href="what-batching-does-to-agents.html">batching and agents</a> comes from, because the changes that make serving cheaper are the kind that can shift what the agent decides.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="more-memory-slower-batch.html">More memory, slower batch</a><a href="rewarding-what-never-happens.html">Rewarding something that never happens</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

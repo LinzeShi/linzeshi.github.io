@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Small files, strange bytes | Linze Shi</title>
+<meta name="description" content="Five ways to misread a text file, collected from about fifty small bug fixes.">
+<meta property="og:title" content="Small files, strange bytes | Linze Shi">
+<meta property="og:description" content="Five ways to misread a text file, collected from about fifty small bug fixes.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>Small files, strange bytes</h1>
+<p class="byline">December 2026 · OpenClaw</p>
+<!--body-->
+<p>This fall I sent a lot of small fixes to <a href="https://github.com/openclaw/openclaw">OpenClaw</a>, a project written in TypeScript. Most were in one place: a command that reads and edits a single value inside a Markdown, YAML or JSONL file. More than fifty have been merged by now. Each one is boring alone. I'm writing down the ones I'd want to remember.</p>
+
+<h2>Two IDs become one</h2>
+<pre><code>{"id":9007199254740992}
+{"id":9007199254740993}</code></pre>
+<p>Search for the first ID and you get both lines. Search for the second and you get nothing. JavaScript numbers are doubles, and above 2<sup>53</sup> a double can't represent every integer, so the second ID is rounded to the first while the file is being parsed. By the time your code runs, the difference is gone. JSON itself puts no limit on integers, so the file is perfectly valid.</p>
+<p>The fix has to happen at the parser, by keeping the original digits next to the number. I opened a patch for it. The one that was merged came from another contributor.</p>
+
+<h2>36 bytes in, 40 bytes out</h2>
+<p>There's a diagnostic command that reads a file, writes it back out, and tells you whether the two match. In Windows PowerShell 5.1, make a file like this:</p>
+<pre><code>'# Meeting notes' | Out-File notes.md</code></pre>
+<p>PowerShell 5.1 writes UTF-16 by default. The file is 36 bytes: two for the byte order mark, then 17 characters at two bytes each, counting the line ending. The tool decoded it as UTF-8. The two bytes of the mark, <code>ff fe</code>, aren't valid UTF-8, so each became the replacement character, which is three bytes when written back. 34 + 6 = 40. The command printed the damaged content and reported success.</p>
+<figure><svg viewBox="0 0 600 202" role="img" xmlns="http://www.w3.org/2000/svg"><title>The bytes FF FE 68 00 69 00 become EF BF BD EF BF BD 68 00 69 00 after a UTF-8 round trip: the two mark bytes turn into six.</title><text x="16" y="58" class="t b">PowerShell 5.1</text><text x="16" y="75" class="t m">&gt; writes UTF-16LE</text><text x="16" y="142" class="t m">Read as UTF-8,</text><text x="16" y="159" class="t m">written back</text><polygon points="176,79 216,79 260,125 132,125" class="f2l"/><rect x="176" y="44" width="40" height="32" rx="3" class="f2"/><text x="196" y="64.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">FF</text><rect x="132" y="128" width="40" height="32" rx="3" class="f2"/><text x="152" y="148.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">EF</text><rect x="176" y="128" width="40" height="32" rx="3" class="f2"/><text x="196" y="148.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">BF</text><rect x="220" y="128" width="40" height="32" rx="3" class="f2"/><text x="240" y="148.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">BD</text><polygon points="308,79 348,79 392,125 264,125" class="f2l"/><rect x="308" y="44" width="40" height="32" rx="3" class="f2"/><text x="328" y="64.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">FE</text><rect x="264" y="128" width="40" height="32" rx="3" class="f2"/><text x="284" y="148.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">EF</text><rect x="308" y="128" width="40" height="32" rx="3" class="f2"/><text x="328" y="148.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">BF</text><rect x="352" y="128" width="40" height="32" rx="3" class="f2"/><text x="372" y="148.5" class="t mo inv" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">BD</text><rect x="396" y="44" width="40" height="32" rx="3" class="f0"/><text x="416" y="64.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">68</text><rect x="396" y="128" width="40" height="32" rx="3" class="f0"/><text x="416" y="148.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">68</text><line x1="416" y1="81" x2="416" y2="123" class="s0"/><rect x="440" y="44" width="40" height="32" rx="3" class="f0"/><text x="460" y="64.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">00</text><rect x="440" y="128" width="40" height="32" rx="3" class="f0"/><text x="460" y="148.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">00</text><line x1="460" y1="81" x2="460" y2="123" class="s0"/><rect x="484" y="44" width="40" height="32" rx="3" class="f0"/><text x="504" y="64.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">69</text><rect x="484" y="128" width="40" height="32" rx="3" class="f0"/><text x="504" y="148.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">69</text><line x1="504" y1="81" x2="504" y2="123" class="s0"/><rect x="528" y="44" width="40" height="32" rx="3" class="f0"/><text x="548" y="64.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">00</text><rect x="528" y="128" width="40" height="32" rx="3" class="f0"/><text x="548" y="148.5" class="t mo" text-anchor="middle" textLength="15.6" lengthAdjust="spacingAndGlyphs">00</text><line x1="548" y1="81" x2="548" y2="123" class="s0"/><path d="M176 39V34H348V39" class="sm"/><text x="262" y="26" class="t m" text-anchor="middle">byte order mark, 2 bytes</text><path d="M396 39V34H480V39" class="sm"/><text x="438" y="26" class="t m" text-anchor="middle">“h”</text><path d="M484 39V34H568V39" class="sm"/><text x="526" y="26" class="t m" text-anchor="middle">“i”</text><path d="M132 165V170H392V165" class="sm"/><text x="262" y="190" class="t m" text-anchor="middle">two replacement characters, 6 bytes</text><path d="M396 165V170H568V165" class="sm"/><text x="482" y="190" class="t m" text-anchor="middle">unchanged</text></svg><figcaption>The word “hi”, redirected to a file by PowerShell 5.1 and then rewritten by a tool that assumes UTF-8.</figcaption></figure>
+<p>I liked this one because the numbers add up exactly, so there was nothing left to guess. It now exits with an error and names the encoding.</p>
+
+<h2>Blank is zero</h2>
+<p>Set a numeric field to an empty string and the file ended up with <code>0</code>. In JavaScript, <code>Number("")</code> is 0, and so is <code>Number("  ")</code>. If a shell variable happens to be empty in your script, your retry limit is now zero and the command exits happily. A blank is an error now, and you have to type <code>0</code> if you mean it.</p>
+
+<h2>A line ending nobody uses, until somebody does</h2>
+<p>Most code splits lines on <code>\n</code> or <code>\r\n</code>. A lone <code>\r</code> is what classic Mac OS used. In a file like that, the reader saw one very long line: no frontmatter, no list items. Accepting <code>\r</code> in the splitter takes a minute. Then you find that line numbers, edit offsets and "which ending should I insert" each had their own idea of what a line is, and all of them have to agree. JSONL stays on <code>\n</code> on purpose, because there the newline separates records.</p>
+
+<h2>Three dashes</h2>
+<p>Markdown frontmatter ends at a line containing <code>---</code>. One reader looked for the first three dashes instead of a line made only of them, so a key named <code>---draft</code> ended the metadata early and the page could no longer be found by its ID. The tempting fix is to correct the rule everywhere. But for imported files that could give an existing page a new identity, create a duplicate, and leave someone's handwritten notes attached to the old one. So in the version that was merged, imports keep the old reading. It's slightly wrong and it's the right call.</p>
+
+<h2>What I do now</h2>
+<p>When I look at code that reads files, I try a short list: an empty file, a file with only a newline, a byte order mark, UTF-16, a lone <code>\r</code>, an integer above 2<sup>53</sup>, an empty string where a number goes, a key with quotes or a dot in it, and a zero byte somewhere after the first few kilobytes, since many "is this binary?" checks only read the beginning. It doesn't take long.</p>
+<p>The bugs that worry me are the ones that exit 0. A crash gets reported the same day. A file that was quietly changed gets noticed weeks later, by someone who has no idea which program did it.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="checking-a-speedup.html">How I check a speedup</a><a href="tests-that-fail-elsewhere.html">Tests that only fail on someone else’s machine</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

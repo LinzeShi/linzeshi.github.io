@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>The adapter that loaded nothing | Linze Shi</title>
+<meta name="description" content="448 keys, no matches, and a flag that said everything went fine.">
+<meta property="og:title" content="The adapter that loaded nothing | Linze Shi">
+<meta property="og:description" content="448 keys, no matches, and a flag that said everything went fine.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>The adapter that loaded nothing</h1>
+<p class="byline">November 2026 · vLLM-Omni, vLLM</p>
+<!--body-->
+<p>I ran a LoRA file through the loader for an image model. The loader recorded it as fused. Not one weight had been applied.</p>
+<p>A LoRA file is a dictionary. Each key names a layer, and each layer has a pair of small matrices whose product gets added to its weights. The loader goes through the keys, finds the matching layers and does the addition. The file I had was for Qwen-Image, and its 448 keys were spelled a little differently from what the loader expected. Some tools write <code>proj.lora_A.default.weight</code> where others write <code>transformer.proj.lora_A.weight</code>. It's the same matrix with a different label.</p>
+<p>None of the 448 matched. The loader printed warnings about missing keys, returned normally, and the next line of code set <code>lora_is_fused = True</code>.</p>
+<figure><svg viewBox="0 0 600 214" role="img" xmlns="http://www.w3.org/2000/svg"><title>The file names a weight proj.lora_A.default.weight and the loader expects transformer.proj.lora_A.weight: 0 of 448 keys match, no weights change, and lora_is_fused is True.</title><text x="16" y="57" class="t b">In the file</text><text x="16" y="101" class="t b">Loader expects</text><rect x="124" y="36" width="322" height="32" rx="3" class="f0"/><rect x="124" y="80" width="322" height="32" rx="3" class="f0"/><rect x="133" y="42" width="86.6" height="20" rx="2.5" class="s2 dash"/><rect x="313.4" y="41" width="66.4" height="22" rx="2.5" class="f2l"/><text x="229.6" y="57" class="t mo" textLength="85.8" lengthAdjust="spacingAndGlyphs">proj.lora_A</text><text x="315.4" y="57" class="t mo b" textLength="62.4" lengthAdjust="spacingAndGlyphs">.default</text><text x="377.8" y="57" class="t mo" textLength="54.6" lengthAdjust="spacingAndGlyphs">.weight</text><rect x="132" y="85" width="97.6" height="22" rx="2.5" class="f2l"/><text x="136" y="101" class="t mo b" textLength="93.6" lengthAdjust="spacingAndGlyphs">transformer.</text><text x="229.6" y="101" class="t mo" textLength="85.8" lengthAdjust="spacingAndGlyphs">proj.lora_A</text><text x="315.4" y="101" class="t mo" textLength="54.6" lengthAdjust="spacingAndGlyphs">.weight</text><text x="346.6" y="26" class="t m" text-anchor="middle">extra segment</text><text x="180.8" y="132" class="t m" text-anchor="middle">prefix missing from the file</text><text x="462" y="79" class="t m">no key is equal</text><line x1="16" y1="156" x2="584" y2="156" class="s0"/><text x="16" y="180" class="t m">Keys matched</text><text x="16" y="202" class="t b">0 of 448</text><text x="216" y="180" class="t m">Weights changed</text><text x="216" y="202" class="t b">none</text><text x="416" y="180" class="t mo" textLength="101.4" lengthAdjust="spacingAndGlyphs">lora_is_fused</text><text x="416" y="202" class="t mo b" textLength="31.2" lengthAdjust="spacingAndGlyphs">True</text></svg><figcaption>The same matrix under two names. The loader looks for one and the file has the other.</figcaption></figure>
+<p>The smallest version of the bug fits on a CPU. Take a layer of zeros and load a LoRA whose product sums to 21:</p>
+<pre><code>marked fused: True
+weight sum:   0.0      # should be 21.0</code></pre>
+<p>The function underneath already returned the set of keys it had used. Nobody looked at it.</p>
+
+<h2>Why you wouldn't notice</h2>
+<p>With a style LoRA you might see that the picture looks plain. This one was a distillation LoRA, whose job is to let the model finish in a few steps instead of many. Without it, a few-step run gives you a worse picture, and the easy conclusion is that few-step generation isn't very good. You'd blame the LoRA's author, or the method.</p>
+<p>I <a href="https://github.com/vllm-project/vllm-omni/issues/9709">reported it</a> with the small reproduction. The fix that was merged, written by one of the model's owners, normalizes the key names before fusing.</p>
+
+<h2>The same thing in an embedding model</h2>
+<p>A month earlier I'd run into a relative of this bug. I was comparing vLLM's output for a Nomic embedding model against the original implementation. Short texts agreed. At 4,096 tokens the worst token had a cosine similarity of 0.90, where I expected 0.9999 or so.</p>
+<p>The model's config has a field called <code>rotary_scaling_factor</code>, set to 2, which changes how positions are encoded in texts longer than 2,048 tokens. vLLM didn't read that field. No warning, and the embeddings look like embeddings.</p>
+<p>I tried the obvious fix, switching on the matching scaling mode, and at 4,096 tokens the similarity went to 0.99999. I was careful to call it a check at one length and not a fix, and that turned out to matter. In the <a href="https://github.com/vllm-project/vllm/issues/60165">issue</a>, another contributor worked out that the one-line change would break every text <em>shorter</em> than 2,048 tokens, because vLLM precomputes one table for all lengths while the original adjusts it per text. Most embedding traffic is short. It would have made things worse for nearly everyone.</p>
+
+<h2>Count what you used</h2>
+<p>Both of these come from a file and a program that disagree about names. My rule since then: whenever code loads something by name, it should count what it matched. If that's zero, stop. If some of the file is left over, say which part, and say it in a way that is hard to scroll past. For configs it's harder, since there are always fields you can safely ignore, but anything with "scaling" in its name probably isn't one of them.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="llm-rules-to-production-checks.html">Turning LLM-generated rules into production checks</a><a href="moving-real-time-jobs-to-cpp.html">Moving real-time jobs to C++</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

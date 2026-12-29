@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Blog | Linze Shi</title>
+<meta name="description" content="Notes by Linze Shi on inference systems, RL and debugging.">
+<meta property="og:title" content="Blog | Linze Shi">
+<meta property="og:description" content="Notes by Linze Shi on inference systems, RL and debugging.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1 class="pt">Blog</h1>
+<p class="note">Mostly things I ran into while working on something else. Dates are when the work happened. I write a lot of it up later.</p>
+<ul class="posts">
+<li><span class="d">Dec 2026</span><div><a href="more-memory-slower-batch.html">More memory, slower batch</a><p>Why a bigger KV cache can lose to a smaller one, with a toy scheduler you can run.</p></div></li>
+<li><span class="d">Oct 2026</span><div><a href="rewarding-what-never-happens.html">Rewarding something that never happens</a><p>How long GRPO takes to find a rare behavior, worked out on paper and then checked.</p></div></li>
+<li><span class="d">Oct 2026</span><div><a href="teacher-scoring-prefix-cache.html">Letting a teacher model reuse the prompt cache</a><p>Why scoring requests skip the prefix cache, where a hit has to stop, and how much there is to gain.</p></div></li>
+<li><span class="d">Oct 2026</span><div><a href="right-shape-wrong-numbers.html">Right shape, wrong numbers</a><p>A scoring bug that returned a perfectly formed answer with up to 172 rows nobody had computed.</p></div></li>
+<li><span class="d">Oct 2026</span><div><a href="late-chunking-in-vllm.html">Late chunking in vLLM</a><p>One pass over the document, many chunk vectors, and two places where the arithmetic goes wrong.</p></div></li>
+<li><span class="d">Sep 2026</span><div><a href="what-batching-does-to-agents.html">What batching does to agents</a><p>How strangers in the same batch can change which tool an agent calls.</p></div></li>
+<li><span class="d">Sep 2026</span><div><a href="hunting-host-syncs.html">Hunting host syncs in a diffusion loop</a><p>From 853 synchronizations per image to 60, and why the latency didn’t move.</p></div></li>
+<li><span class="d">2025–26</span><div><a href="where-an-agents-time-goes.html">Where an agent’s time goes</a><p>Prefill and decode on the back of an envelope, and the quadratic cost of sending context again.</p></div></li>
+</ul>
+<h2 class="sh">Shorter notes</h2>
+<ul class="posts">
+<li><span class="d">Dec 2026</span><div><a href="strange-bytes.html">Small files, strange bytes</a><p>Five ways to misread a text file, collected from about fifty small bug fixes.</p></div></li>
+<li><span class="d">Dec 2026</span><div><a href="checking-a-speedup.html">How I check a speedup</a><p>Work out the ceiling first. Includes one of my own tables that can’t be right.</p></div></li>
+<li><span class="d">Nov 2026</span><div><a href="tests-that-fail-elsewhere.html">Tests that only fail on someone else’s machine</a><p>A stolen port, a thread pool with no threads, leftovers from another test, and a two-second wait.</p></div></li>
+<li><span class="d">Nov 2026</span><div><a href="speech-on-a-laptop.html">Running speech models on an 8 GB laptop</a><p>What fits on an RTX 4070 laptop, what broke, and how fast it was.</p></div></li>
+<li><span class="d">Nov 2026</span><div><a href="the-adapter-that-loaded-nothing.html">The adapter that loaded nothing</a><p>448 keys, no matches, and a flag that said everything went fine.</p></div></li>
+<li><span class="d">2025–26</span><div><a href="llm-rules-to-production-checks.html">Turning LLM-generated rules into production checks</a><p>The false-alarm arithmetic behind a verification pipeline.</p></div></li>
+<li><span class="d">2025–26</span><div><a href="moving-real-time-jobs-to-cpp.html">Moving real-time jobs to C++</a><p>Per-record overhead, the price of JSON, and Compact Thrift byte by byte.</p></div></li>
+</ul>
+</main>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

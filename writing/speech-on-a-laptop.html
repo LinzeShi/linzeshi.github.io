@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Running speech models on an 8 GB laptop | Linze Shi</title>
+<meta name="description" content="What fits on an RTX 4070 laptop, what broke, and how fast it was.">
+<meta property="og:title" content="Running speech models on an 8 GB laptop | Linze Shi">
+<meta property="og:description" content="What fits on an RTX 4070 laptop, what broke, and how fast it was.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>Running speech models on an 8 GB laptop</h1>
+<p class="byline">November 2026 · vLLM-Omni</p>
+<!--body-->
+<p>vLLM-Omni can serve speech models, and most of its examples assume a server GPU. I have a laptop with an RTX 4070 and 8 GB of memory, running Windows. I wanted to know whether that's enough. It is, with some fiddling.</p>
+
+<h2>You don't have 8 GB</h2>
+<p>The card reports 8,188 MiB. Before I start anything, about 820 MiB is already taken, because Windows is drawing the desktop with the same GPU. So the budget is closer to 7.2 GB, and it moves a little depending on what else is open.</p>
+
+<h2>The small model</h2>
+<p>I started with Qwen3-TTS 0.6B under WSL2. With the weights already downloaded, the server was up in 48 seconds. Three requests, one after another:</p>
+<table><thead><tr><th>Input</th><th>Time to make it</th><th>Length of audio</th></tr></thead><tbody>
+<tr><td>Short English (first request)</td><td>15.27 s</td><td>3.60 s</td></tr>
+<tr><td>Short Chinese</td><td>2.16 s</td><td>3.36 s</td></tr>
+<tr><td>Longer English</td><td>4.18 s</td><td>5.84 s</td></tr></tbody></table>
+<p>The first request pays for warm-up, so ignore it or send a throwaway one. After that it runs faster than the audio plays. Peak memory was 4,940 MiB for the whole card, desktop included.</p>
+<p>Two things stopped it from starting at first. The easy one was a sampling library that compiles GPU code when it starts and needs <code>nvcc</code>, which I hadn't installed. Turning that sampler off was enough. The other was memory.</p>
+
+<h2>The memory setting works backwards from what you'd guess</h2>
+<p>These speech models run in stages. One model turns text into audio tokens, another turns the tokens into sound, and each stage gets a fraction of the GPU. If you run out of memory, the natural thing is to lower the fraction. For the Qwen model the default was 0.3, and the server refused to start because the KV cache it was configured for didn't fit. Raising it to 0.4 fixed it. The fraction covers the weights first, and the cache gets what's left.</p>
+
+<h2>The bigger one</h2>
+<p>CosyVoice3 clones a voice from a short recording, and it needs more room. Here it went the other way. At 0.4 the card peaked at 7,724 MiB out of 8,188, which works until you open a browser tab with a video in it. At 0.3 it peaked at 6,907 MiB, in both runs I did.</p>
+<p>All 18 requests over three runs came back with valid audio and nothing ran out of memory. The six test sentences also gave byte-identical files in every run.</p>
+<p>Speed I can't settle. One session took 0.54 to 0.80 seconds per second of audio. An earlier one with the same settings, and measurement tools attached, took 1.21 to 1.60. I'd call it "usable on a laptop" and wouldn't promise real time.</p>
+
+<h2>What I didn't check</h2>
+<p>Only one request at a time, short sentences, no streaming. I confirmed that the files contain sound at the right sample rate and aren't silent. I didn't do a proper listening test, so none of this says how good the voices are. Another 8 GB card may behave differently.</p>
+<p>The exact settings are in two documentation pull requests, <a href="https://github.com/vllm-project/vllm-omni/pull/10576">one for WSL2 and the small model</a> and <a href="https://github.com/vllm-project/vllm-omni/pull/10577">one for CosyVoice3 on 8 GB</a>. They're still in review as I write this.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="the-adapter-that-loaded-nothing.html">The adapter that loaded nothing</a><a href="llm-rules-to-production-checks.html">Turning LLM-generated rules into production checks</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

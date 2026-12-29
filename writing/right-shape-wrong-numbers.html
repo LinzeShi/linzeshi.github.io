@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Right shape, wrong numbers | Linze Shi</title>
+<meta name="description" content="A scoring bug that returned a perfectly formed answer with up to 172 rows nobody had computed.">
+<meta property="og:title" content="Right shape, wrong numbers | Linze Shi">
+<meta property="og:description" content="A scoring bug that returned a perfectly formed answer with up to 172 rows nobody had computed.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>Right shape, wrong numbers</h1>
+<p class="byline">October 2026 · vLLM, DeepSeek-V4.1 · rewritten December 2026</p>
+<!--body-->
+<p>−8.32, −8.32, −8.32. I was comparing two ways of asking vLLM for the same per-token scores on DeepSeek-V4.1, and in one of them, for a long stretch of the input, every token had the same log-probability.</p>
+<p>The test model was a cut-down one with random weights and a vocabulary of 4,096. The log of 1/4096 is −8.318. So at those positions the engine was saying that all tokens were equally likely, and the simplest way to get that is for all logits to be equal. Zeros, for example. Those positions had never been computed.</p>
+<h2>Where the rows went</h2>
+<p>Part of DeepSeek-V4.1 uses sliding-window attention. A token there looks back a fixed distance, 128 tokens in my setup. If you’re generating text you only need the output at the last position, so when a prompt is longer than the window, the engine can drop most of its rows partway through the network and carry on with the tail. The code calls this decoder replay, and it’s a sensible optimization.</p>
+<p>Scoring needs every row. There was a check for that, along these lines:</p>
+<pre><code>keep_all_rows = sampling_params.prompt_logprobs <span class="kw">is</span> <span class="kw">not</span> <span class="kw">None</span></code></pre>
+<p><code>prompt_logprobs</code> is the older way to ask for scores: give me the top k at every position. There’s a newer one, <code>prompt_logprob_token_ids</code>, which asks for particular tokens. It’s what you’d use when a teacher model grades a student’s answer, because you already know which tokens you want. The check had never heard of it. Those requests were trimmed as if they were generating text, and the rows that no longer existed were returned as filler, in the right place, with the right shape.</p>
+<h2>How wrong</h2>
+<p>The older option keeps all rows, so it works as a reference. I used a 300-token input, for which the engine kept rows 172 to 299, and started scoring at different positions.</p>
+<figure><svg viewBox="0 0 600 290" role="img" xmlns="http://www.w3.org/2000/svg"><title>Four scoring requests over 300 input positions; the engine kept rows 172 to 299. Error grows with the number of dropped rows a request reads.</title><text x="369.6" y="20" class="t m" text-anchor="middle">128-token window</text><path d="M299.2 33V28H440V33" class="sm"/><text x="16" y="57" class="t b">Engine</text><rect x="110" y="40" width="188.2" height="24" rx="2.5" class="f2l"/><rect x="299.2" y="40" width="140.8" height="24" rx="2.5" class="f1l"/><text x="204.6" y="57" class="t" text-anchor="middle">rows 0–171 dropped</text><text x="369.6" y="57" class="t" text-anchor="middle">172–299 kept</text><text x="16" y="102" class="t m">Rows scored</text><text x="584" y="86" class="t m" text-anchor="end">Largest error in</text><text x="584" y="102" class="t m" text-anchor="end">log-probability</text><line x1="299.2" y1="70" x2="299.2" y2="236" class="sm dash"/><text x="16" y="129" class="t">0–299</text><rect x="110" y="114" width="188.2" height="20" rx="2.5" class="f2"/><rect x="299.2" y="114" width="140.8" height="20" rx="2.5" class="f1"/><text x="204.6" y="129" class="t inv" text-anchor="middle">dropped</text><text x="369.6" y="129" class="t inv" text-anchor="middle">kept</text><text x="584" y="129" class="t b" text-anchor="end">1.87</text><text x="16" y="159" class="t">100–299</text><rect x="220" y="144" width="78.2" height="20" rx="2.5" class="f2"/><rect x="299.2" y="144" width="140.8" height="20" rx="2.5" class="f1"/><text x="584" y="159" class="t b" text-anchor="end">1.42</text><text x="16" y="189" class="t">172–299</text><rect x="299.2" y="174" width="140.8" height="20" rx="2.5" class="f1"/><text x="584" y="189" class="t b" text-anchor="end">0.24</text><text x="16" y="219" class="t">200–299</text><rect x="330" y="204" width="110" height="20" rx="2.5" class="f1"/><text x="584" y="219" class="t b" text-anchor="end">0.15</text><line x1="110" y1="236" x2="440" y2="236" class="sm"/><line x1="110" y1="236" x2="110" y2="241" class="sm"/><text x="110" y="257" class="t m" text-anchor="middle">0</text><line x1="220" y1="236" x2="220" y2="241" class="sm"/><text x="220" y="257" class="t m" text-anchor="middle">100</text><line x1="299.2" y1="236" x2="299.2" y2="241" class="sm"/><text x="299.2" y="257" class="t m" text-anchor="middle">172</text><line x1="330" y1="236" x2="330" y2="241" class="sm"/><text x="330" y="257" class="t m" text-anchor="middle">200</text><line x1="438.9" y1="236" x2="438.9" y2="241" class="sm"/><text x="438.9" y="257" class="t m" text-anchor="middle">299</text><text x="275" y="278" class="t m" text-anchor="middle">input position</text></svg><figcaption>Four scoring requests on the same input. Errors are the largest absolute difference in log-probability against the reference. With the fix all four are zero.</figcaption></figure>
+<p>The bottom two are odd. Those requests only asked for positions that had been kept, and they were still off, by 0.24 and 0.15. Keeping every row fixes them too. I don’t know exactly where that part of the error comes from, and the <a href="https://github.com/vllm-project/vllm/issues/62651">bug report</a> says so.</p>
+<h2>What it would have done to training</h2>
+<p>Say you’re distilling on policy, and for each token the student wrote, the training signal is</p>
+<pre><code>signal = log p_teacher(token) - log p_student(token)</code></pre>
+<p>On a dropped row the teacher term is the constant −log V. All that’s left is minus the student’s own log-probability, so the student gets a bigger reward the less likely it thought its own token was. For those positions the teacher has turned into an entropy bonus. It would be pushing the student to be less sure of itself.</p>
+<p>That wouldn’t crash. The rows near the end of each sequence are close to right, so the loss would probably still go down. You’d end up with a student that’s somewhat worse and strangely unsure early in its answers, and I think most people would go and tune the learning rate.</p>
+<p>Two caveats. I’ve only seen this on random weights, and I’m assuming the dropped rows come back as equal logits on the real model too. And it’s an argument on paper. Nobody trained on this as far as I know.</p>
+<h2>The fix</h2>
+<p><a href="https://github.com/vllm-project/vllm/pull/62652">One more condition</a> in that check. Requests that generate text are still trimmed as before.</p>
+<p>The test was more work. There already was one called <code>test_prompt_logprobs_requests_keep_their_rows</code>, and it had been passing all along, because it only tried the older option. I extended it with the newer one, with prompts split over two steps, with scoring that starts late, and with a slot reused by a different request. Then I took the fix out again to see whether the test would notice. It reported 172 missing rows. It was merged the next day.</p>
+<h2>What I’d take from it</h2>
+<p>If there are two ways to get the same number, compare them before trusting either. It’s how I found this one.</p>
+<p>When adding a request option, grep for its closest relative. Every place that checks <code>prompt_logprobs</code> is making a decision, and a new option that means nearly the same thing has to be part of it. That’s dull work, and a type that said “this request needs all rows” would be better than remembering to do it.</p>
+<p>And filler is dangerous. If the array had been NaN where nothing was computed, the first person to use this would have found it in a minute.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="late-chunking-in-vllm.html">Late chunking in vLLM</a><a href="what-batching-does-to-agents.html">What batching does to agents</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

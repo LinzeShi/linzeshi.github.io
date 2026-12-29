@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>How I check a speedup | Linze Shi</title>
+<meta name="description" content="Work out the ceiling first. Includes one of my own tables that can&#x27;t be right.">
+<meta property="og:title" content="How I check a speedup | Linze Shi">
+<meta property="og:description" content="Work out the ceiling first. Includes one of my own tables that can&#x27;t be right.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>How I check a speedup</h1>
+<p class="byline">December 2026 · notes</p>
+<!--body-->
+<p>Notes to myself, with examples from things I worked on this fall.</p>
+
+<h2>Work out the ceiling first</h2>
+<p>Before running anything, I count the work the change can remove. For a teacher-scoring change I proposed for vLLM, that was easy, because the work is prefilled tokens. On long documents the count dropped from 54,867 to 14,163, a ratio of 3.87. On short math prompts it went from 16,743 to 14,727, a ratio of 1.14. The measured speedups were 3.71 to 3.84 and 1.13 to 1.14.</p>
+<p>If I had measured 5&times;, I'd have gone looking for the bug. A result above the ceiling usually means the two runs weren't doing the same job. If I had measured 2&times;, there would be overhead somewhere worth finding. Without the ceiling, all three of those numbers look like good news.</p>
+
+<h2>One of my own tables looks odd</h2>
+<p>This is from a small fix that made searching a big log file faster:</p>
+<table><thead><tr><th>Rows</th><th>Before</th><th>After</th></tr></thead><tbody>
+<tr><td>30,000</td><td>6.21 s</td><td>4.54 s</td></tr>
+<tr><td>60,000</td><td>11.60 s</td><td>4.15 s</td></tr></tbody></table>
+<p>After the fix, the file with twice as many rows finishes sooner. That can't be real. These were single runs, including the time to start the program and print the output, so there's at least 0.4 seconds of noise in there. The before column is well outside that and the improvement is safe to claim. "2.8&times; faster" would not be, and I'd want repeated runs before writing it anywhere.</p>
+<p>The test that went with the patch doesn't use a clock at all. It counts how many line numbers get read to find a match in the fourth row. The old code reads five and the limit is two. That test gives the same answer on a laptop and on a busy CI machine.</p>
+
+<h2>Same job, twice</h2>
+<p>I had one text-to-speech setup that ran between 0.54 and 0.80 seconds per second of audio in one session. An earlier session with the same settings, but with instrumentation on, got 1.21 to 1.60. If I'd run only the second one I would have told people it can't keep up with real time, and with only the first I'd have told them it can. I put both in the write-up and claimed neither.</p>
+
+<h2>Things I check</h2>
+<ul>
+<li>Alternate the old and new versions instead of running all of one and then all of the other. Machines warm up and other people's jobs come and go.</li>
+<li>Say whether the cache was cold. A warm cache can make almost any change look good.</li>
+<li>Compare the outputs, not only the times. Skipping work by accident is the easiest way to get faster.</li>
+<li>Run the case where it shouldn't help. Short math prompts were there to show 1.1&times;, and I'd have been worried by anything bigger.</li>
+<li>Write down what the timer covers. Loading the model and compiling can easily be longer than the part you changed.</li>
+</ul>
+
+<h2>When nothing got faster</h2>
+<p>I once removed most of the CPU&ndash;GPU synchronizations in an image model, 853 down to 60 per image, and the time per step went from 71.90 to 71.53 ms. That's noise, and the pull request says so. The change still went in, because those synchronizations block other things we want to do later. I've <a href="hunting-host-syncs.html">written about it separately</a>. It would have been easy to put "14&times; fewer syncs" in the title and let people assume the rest.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="tests-that-fail-elsewhere.html">Tests that only fail on someone else’s machine</a><a href="speech-on-a-laptop.html">Running speech models on an 8 GB laptop</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>

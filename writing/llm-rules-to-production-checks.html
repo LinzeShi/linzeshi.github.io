@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Turning LLM-generated rules into production checks | Linze Shi</title>
+<meta name="description" content="The false-alarm arithmetic behind a verification pipeline.">
+<meta property="og:title" content="Turning LLM-generated rules into production checks | Linze Shi">
+<meta property="og:description" content="The false-alarm arithmetic behind a verification pipeline.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='10' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='26' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='26' width='18' height='12' fill='%232448c5'/%3E%3Crect x='4' y='42' width='38' height='12' fill='%23b9c6e8'/%3E%3Crect x='42' y='42' width='18' height='12' fill='%232448c5'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="page article">
+<nav class="top"><a class="name" href="../">Linze Shi</a><span><a href="../#work">Work</a><a href="../#research">Research</a><a href="../writing/">Blog</a><button class="theme-toggle" type="button">Dark</button></span></nav>
+<main>
+<h1>Turning LLM-generated rules into production checks</h1>
+<p class="byline">2025–26 · Meta, agents</p>
+<!--body-->
+<p>New fields show up, old ones change type, and a lot of the data arrives as nested JSON whose structure keeps changing. Data checks are supposed to catch it when something breaks, but someone has to write them, and at some point we couldn't write them fast enough.</p>
+
+  <p>So I built an agent to write them. It reads a sample of production data, looks at each field and structure, and proposes checks: this column is never null, that value stays in a range, this nested object always has these keys. Language models are good at this part. Give one a sample of rows and it will make reasonable guesses about what normal looks like.</p>
+
+  <p>The guess turned out to be the easy part.</p>
+
+  <h2>The arithmetic of false alarms</h2>
+  <p>A check that is right most of the time sounds fine until you multiply. Suppose a system runs a thousand checks and each has a one-in-two-hundred chance of firing falsely on a given day. That's five false alerts every day, from checks that are each 99.5% reliable. At one in two thousand, it's one false alert every two days. People stop reading alerts long before the first number, and once they stop reading them the system protects nothing.</p>
+<figure><svg viewBox="0 0 600 216" role="img" xmlns="http://www.w3.org/2000/svg"><title>Two weeks of false alerts from a thousand checks: five a day when each check is wrong 1 day in 200, one every two days at 1 in 2,000.</title><text x="16" y="20" class="t b">Each check wrong 1 day in 200</text><text x="584" y="20" class="t m" text-anchor="end">5 false alerts a day</text><circle cx="60" cy="101" r="5" class="f2"/><circle cx="60" cy="87" r="5" class="f2"/><circle cx="60" cy="73" r="5" class="f2"/><circle cx="60" cy="59" r="5" class="f2"/><circle cx="60" cy="45" r="5" class="f2"/><circle cx="98" cy="101" r="5" class="f2"/><circle cx="98" cy="87" r="5" class="f2"/><circle cx="98" cy="73" r="5" class="f2"/><circle cx="98" cy="59" r="5" class="f2"/><circle cx="98" cy="45" r="5" class="f2"/><circle cx="136" cy="101" r="5" class="f2"/><circle cx="136" cy="87" r="5" class="f2"/><circle cx="136" cy="73" r="5" class="f2"/><circle cx="136" cy="59" r="5" class="f2"/><circle cx="136" cy="45" r="5" class="f2"/><circle cx="174" cy="101" r="5" class="f2"/><circle cx="174" cy="87" r="5" class="f2"/><circle cx="174" cy="73" r="5" class="f2"/><circle cx="174" cy="59" r="5" class="f2"/><circle cx="174" cy="45" r="5" class="f2"/><circle cx="212" cy="101" r="5" class="f2"/><circle cx="212" cy="87" r="5" class="f2"/><circle cx="212" cy="73" r="5" class="f2"/><circle cx="212" cy="59" r="5" class="f2"/><circle cx="212" cy="45" r="5" class="f2"/><circle cx="250" cy="101" r="5" class="f2"/><circle cx="250" cy="87" r="5" class="f2"/><circle cx="250" cy="73" r="5" class="f2"/><circle cx="250" cy="59" r="5" class="f2"/><circle cx="250" cy="45" r="5" class="f2"/><circle cx="288" cy="101" r="5" class="f2"/><circle cx="288" cy="87" r="5" class="f2"/><circle cx="288" cy="73" r="5" class="f2"/><circle cx="288" cy="59" r="5" class="f2"/><circle cx="288" cy="45" r="5" class="f2"/><circle cx="326" cy="101" r="5" class="f2"/><circle cx="326" cy="87" r="5" class="f2"/><circle cx="326" cy="73" r="5" class="f2"/><circle cx="326" cy="59" r="5" class="f2"/><circle cx="326" cy="45" r="5" class="f2"/><circle cx="364" cy="101" r="5" class="f2"/><circle cx="364" cy="87" r="5" class="f2"/><circle cx="364" cy="73" r="5" class="f2"/><circle cx="364" cy="59" r="5" class="f2"/><circle cx="364" cy="45" r="5" class="f2"/><circle cx="402" cy="101" r="5" class="f2"/><circle cx="402" cy="87" r="5" class="f2"/><circle cx="402" cy="73" r="5" class="f2"/><circle cx="402" cy="59" r="5" class="f2"/><circle cx="402" cy="45" r="5" class="f2"/><circle cx="440" cy="101" r="5" class="f2"/><circle cx="440" cy="87" r="5" class="f2"/><circle cx="440" cy="73" r="5" class="f2"/><circle cx="440" cy="59" r="5" class="f2"/><circle cx="440" cy="45" r="5" class="f2"/><circle cx="478" cy="101" r="5" class="f2"/><circle cx="478" cy="87" r="5" class="f2"/><circle cx="478" cy="73" r="5" class="f2"/><circle cx="478" cy="59" r="5" class="f2"/><circle cx="478" cy="45" r="5" class="f2"/><circle cx="516" cy="101" r="5" class="f2"/><circle cx="516" cy="87" r="5" class="f2"/><circle cx="516" cy="73" r="5" class="f2"/><circle cx="516" cy="59" r="5" class="f2"/><circle cx="516" cy="45" r="5" class="f2"/><circle cx="554" cy="101" r="5" class="f2"/><circle cx="554" cy="87" r="5" class="f2"/><circle cx="554" cy="73" r="5" class="f2"/><circle cx="554" cy="59" r="5" class="f2"/><circle cx="554" cy="45" r="5" class="f2"/><line x1="40" y1="110" x2="574" y2="110" class="sm"/><text x="16" y="150" class="t b">Each check wrong 1 day in 2,000</text><text x="584" y="150" class="t m" text-anchor="end">1 every two days</text><circle cx="98" cy="175" r="5" class="f1"/><circle cx="174" cy="175" r="5" class="f1"/><circle cx="250" cy="175" r="5" class="f1"/><circle cx="326" cy="175" r="5" class="f1"/><circle cx="402" cy="175" r="5" class="f1"/><circle cx="478" cy="175" r="5" class="f1"/><circle cx="554" cy="175" r="5" class="f1"/><line x1="40" y1="184" x2="574" y2="184" class="sm"/><line x1="60" y1="184" x2="60" y2="188" class="sm"/><text x="60" y="204" class="t m" text-anchor="middle">1</text><line x1="98" y1="184" x2="98" y2="188" class="sm"/><text x="98" y="204" class="t m" text-anchor="middle">2</text><line x1="136" y1="184" x2="136" y2="188" class="sm"/><text x="136" y="204" class="t m" text-anchor="middle">3</text><line x1="174" y1="184" x2="174" y2="188" class="sm"/><text x="174" y="204" class="t m" text-anchor="middle">4</text><line x1="212" y1="184" x2="212" y2="188" class="sm"/><text x="212" y="204" class="t m" text-anchor="middle">5</text><line x1="250" y1="184" x2="250" y2="188" class="sm"/><text x="250" y="204" class="t m" text-anchor="middle">6</text><line x1="288" y1="184" x2="288" y2="188" class="sm"/><text x="288" y="204" class="t m" text-anchor="middle">7</text><line x1="326" y1="184" x2="326" y2="188" class="sm"/><text x="326" y="204" class="t m" text-anchor="middle">8</text><line x1="364" y1="184" x2="364" y2="188" class="sm"/><text x="364" y="204" class="t m" text-anchor="middle">9</text><line x1="402" y1="184" x2="402" y2="188" class="sm"/><text x="402" y="204" class="t m" text-anchor="middle">10</text><line x1="440" y1="184" x2="440" y2="188" class="sm"/><text x="440" y="204" class="t m" text-anchor="middle">11</text><line x1="478" y1="184" x2="478" y2="188" class="sm"/><text x="478" y="204" class="t m" text-anchor="middle">12</text><line x1="516" y1="184" x2="516" y2="188" class="sm"/><text x="516" y="204" class="t m" text-anchor="middle">13</text><line x1="554" y1="184" x2="554" y2="188" class="sm"/><text x="554" y="204" class="t m" text-anchor="middle">14</text><text x="16" y="204" class="t m">day</text></svg><figcaption>Two weeks of false alerts from a thousand checks.</figcaption></figure>
+  <p>So the bar for a check isn't "probably right". It's a false-positive rate low enough that the whole fleet of checks stays quiet on a normal day. A model's first guess doesn't come close to that on its own, which is why the system is a pipeline with the model at the front:</p>
+<pre><code>sample production data
+  -&gt; propose candidate checks (LLM)
+  -&gt; drop low-confidence candidates
+  -&gt; drop duplicates of existing checks
+  -&gt; verify against data
+  -&gt; deploy into monitoring and alerting</code></pre>
+  <p>Every stage after the first exists to throw candidates away.</p>
+
+  <h2>A sample is not the population</h2>
+  <p>A rule inferred from a sample says something about that sample. A field that was never null in the rows the agent saw might be null on weekends, or for one rare client, or during a backfill. The model has no way to know. So I verified every candidate against data beyond the rows it was proposed from, and grounded its confidence score in how much of that data actually supported the rule, not in what the model said about itself.</p>
+
+  <h2>Deduplication is a logic problem</h2>
+  <p>Two candidates can look different and test the same thing. <code>x &gt; 0</code> and <code>x &gt;= 1</code> on an integer column are the same check. A not-null check and a range check on the same column overlap whenever the range check also rejects nulls. A new rule that is strictly weaker than an existing one adds nothing but a second alert for the same failure. So I didn't deduplicate by comparing text. Rules were normalized into a form where equivalence and implication could be checked, and a candidate that an existing check already implied was dropped.</p>
+
+  <h2>Nested data changes what a rule means</h2>
+  <p>Flat columns are the easy case. Inside a JSON blob, even simple rules get ambiguous. Does "this field is present" mean present and non-null, or just present? For an array of objects, does the rule hold for every element or for at least one? Is a missing key a failure, or an older record from before the key existed? I made every rule answer those questions explicitly, because left to the model's phrasing they get answered differently from one rule to the next. The verification step then evaluated each path deep inside an object the same way production code reads it.</p>
+
+  <h2>What working meant</h2>
+  <p>The measure wasn't how many rules the model produced. It was coverage people trusted and problems found early. The system grew to cover dozens of categories of real-time data, and within its first weeks in production it caught critical issues.</p>
+
+  <h2>What I'd keep</h2>
+  <p>Generation is cheap and keeps getting cheaper, so I put the design effort into verification. I budgeted the false-positive rate across the whole fleet before deploying anything, treated deduplication as reasoning about rules, and made the meaning of every check on nested data explicit.</p>
+<!--/body-->
+</main>
+<footer class="more"><span>More</span><a href="moving-real-time-jobs-to-cpp.html">Moving real-time jobs to C++</a><a href="strange-bytes.html">Small files, strange bytes</a></footer>
+</div>
+<script src="../theme.js"></script>
+</body>
+</html>
